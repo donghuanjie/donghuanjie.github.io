@@ -1,0 +1,296 @@
+<!DOCTYPE html> <html lang="en"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+    @media (prefers-reduced-motion: no-preference) {
+      @view-transition { navigation: auto; }
+    }
+  </style><title>弱 Wolfe 线搜索 · 数值优化实验室</title><meta name="description" content="沿固定下降方向试探步长。用函数值和切线斜率判断一步是否满足充分下降与弱曲率条件。"><meta name="color-scheme" content="light dark"><meta name="theme-color" content="#edf3f1" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#171d1d" media="(prefers-color-scheme: dark)"><link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="preload" href="/assets/fonts/cormorant-italic-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/assets/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin><script>
+    // 外面这对花括号是一个块，里面用 let 声明的变量只在块里有效，不会变成全局变量。
+    // try … catch：浏览器禁用了本地存储时，读 localStorage 会报错，这时当作没选过
+    {
+      let theme = null;
+      try { theme = localStorage.getItem('theme'); } catch { /* 读不到就当没选过 */ }
+      if (theme !== 'light' && theme !== 'dark') {
+        theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      document.documentElement.dataset.theme = theme;
+    }
+  </script><script>
+    {
+      // 页面的深度：主页 0，文章列表 1，文章 2。列表第 n 页记成 1 + n/1000：从第 1 页翻到第 2 页也算往里走，
+      // 翻回来算往回走，而且都比文章浅。
+      // 实验室（2026-12-22 加）：方法目录 /lab/optimization/ 记 1，方法页 /lab/optimization/<方法>/ 记 2，
+      // 所以主页 → 目录 → 方法页是往里走，方法页的 ← Optimization Lab、目录页的 Back to home 是往回走。其他地址当作 0
+      const depth = (path) => {
+        if (!path.endsWith('/')) path += '/'; // /blog/2 和 /blog/2/ 当作同一页
+        if (path === '/') return 0;
+        const list = path.match(/^\/blog\/(\d+\/)?$/); // 正则表达式：/blog/ 或 /blog/数字/
+        if (list) return 1 + parseInt(list[1] || '1', 10) / 1000;
+        if (path === '/lab/optimization/') return 1;
+        if (path.startsWith('/lab/optimization/')) return 2;
+        return path.startsWith('/blog/') ? 2 : 0;
+      };
+      // try … catch：浏览器禁用了存储时读写会报错，这时不管方向，一律按往里走
+      window.addEventListener('pageswap', () => {
+        try { sessionStorage.setItem('page-from', location.pathname); } catch { /* 记不下就算了 */ }
+      });
+      window.addEventListener('pagereveal', (event) => {
+        // viewTransition 是这次换页的动画；没有动画时它是 null（比如从别的网站进来、系统开了“减少动态效果”）
+        if (!event.viewTransition) return;
+        let back;
+        // navigation.activation 记着这一页是怎么来的（Navigation API）：navigationType 是 traverse 表示在历史记录里走
+        // （浏览器的后退、前进、history.go），from 是离开的那一条记录、entry 是到达的这一条，index 是在历史记录里的位置，越小越早。
+        // 往前面的记录走就是往回走，不管两页谁深谁浅（2026-12-22 改）：原来只比深度，在第 2 页点 ← Newer 回到第 1 页，
+        // 再按浏览器的后退回第 2 页，第 2 页比第 1 页深，播的却是往里走。
+        // ?. ：没有 Navigation API 的浏览器，或者离开的不是本站页面（from 是 null），得到 undefined，undefined >= 0 不成立，照深度判断
+        const activation = window.navigation?.activation;
+        if (activation?.navigationType === 'traverse' && activation.from?.index >= 0) {
+          back = activation.entry.index < activation.from.index;
+        } else {
+          let from = null;
+          try { from = sessionStorage.getItem('page-from'); } catch { /* 读不到就当往里走 */ }
+          back = from !== null && depth(location.pathname) < depth(from);
+        }
+        // ?. ：旧一点的浏览器没有 types，就不贴标签，site.css 里的滑动不生效，换成浏览器默认的淡入淡出
+        event.viewTransition.types?.add(back ? 'back' : 'forward');
+      });
+    }
+  </script><link rel="stylesheet" href="/assets/css/site.css"><script src="/assets/js/site.js" defer></script><link rel="stylesheet" href="/_astro/katex.BNLSuGWh.css"><link rel="stylesheet" href="/_astro/LabLegacy.CfR9KXpr.css"><link rel="stylesheet" href="/_astro/wolfe.s8RXDOWZ.css"><link rel="stylesheet" href="/_astro/LabPage.Cfan2Roi.css"></head>  <body class="subpage no-side">  <div class="backdrop-panel" aria-hidden="true"></div> <div class="backdrop" aria-hidden="true"></div>  <div class="topbar"> <div class="topbar-row"> <a class="topbar-name" href="/">Huanjie Dong</a>   <button class="theme-toggle" type="button" aria-label="Dark mode" aria-pressed="false" hidden> <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14A8 8 0 1 1 10 4a7.5 7.5 0 0 0 10 10z"></path></svg> <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"></path></svg> </button>  <button class="menu-button" type="button" aria-expanded="false" aria-controls="topbar-menu" hidden>
+Menu
+<svg class="icon-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> <svg class="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg> </button> </div> <nav class="topbar-menu" id="topbar-menu" aria-label="Sections"></nav> </div> <div class="layout"> <header class="side">  <div class="photo-frame"> <div class="photo placeholder" hidden aria-hidden="true">HD</div> <picture> <source media="(max-width: 960px)" srcset="/assets/img/profile-square.jpg" width="480" height="480"> <img class="photo" src="/assets/img/profile.jpg" alt="Huanjie Dong" width="840" height="560" onerror="this.hidden = true; this.closest('.photo-frame').querySelector('.placeholder').hidden = false;"> </picture> </div>  <p class="name"><a href="/">Huanjie Dong</a></p>  <nav class="toc" aria-label="Sections"> <ol> <li><a href="/#about">About</a></li><li><a href="/#publications">Publications</a></li><li><a href="/#experience">Experience</a></li><li><a href="/#projects">Projects</a></li><li><a href="/#notes" class="active" aria-current="true">Notes</a></li><li><a href="/blog/">Blog</a></li> </ol> </nav>  <div class="side-foot"> <div class="social">  <span class="social-group"> <a href="mailto:dhjdong@ucdavis.edu" title="Email"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m3 7 9 6 9-6"></path></svg> <span class="link-label">Email</span> </a>  <a href="https://drive.google.com/file/d/10gSFpVVEkNkXVfGXCoVDpwFxxjebskVS/view" target="_blank" rel="noopener" title="CV"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path><path d="M14 3v5h5M11.4 12.4a2.1 2.4 0 1 0 0 4.2M12.8 12.2l1.6 4.6 1.6-4.6"></path></svg> <span class="link-label">CV</span> </a>  <a href="https://scholar.google.com/citations?user=3g6WPRUAAAAJ" title="Google Scholar"> <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5.242 13.769L0 9.5 12 0l12 9.5-5.242 4.269C17.548 11.249 14.978 9.5 12 9.5c-2.977 0-5.548 1.748-6.758 4.269zM12 10a7 7 0 1 0 0 14 7 7 0 0 0 0-14z"></path></svg> <span class="link-label">Google Scholar</span> </a> </span>  <span class="social-group"> <a href="https://github.com/donghuanjie" title="GitHub"> <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path></svg> <span class="link-label">GitHub</span> </a>  <a href="https://www.linkedin.com/in/donghuanjie/" title="LinkedIn"> <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5 2h14a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3zM5.6 7.2a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0zM5.8 10h2.8v8.6H5.8zM10.6 10h2.7v1.2c.5-.8 1.4-1.4 2.7-1.4c2.1 0 3.2 1.3 3.2 3.7v5.1h-2.8v-4.7c0-1.1-.4-1.8-1.4-1.8s-1.6.7-1.6 1.8v4.7h-2.8z"></path></svg> <span class="link-label">LinkedIn</span> </a> </span> </div>   <button class="theme-toggle" type="button" aria-label="Dark mode" aria-pressed="false" hidden> <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14A8 8 0 1 1 10 4a7.5 7.5 0 0 0 10 10z"></path></svg> <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"></path></svg> </button> </div> </header> <main>  <div class="lab" lang="zh-CN" data-lang="zh-CN" data-page="wolfe" data-title-zh="弱 Wolfe 线搜索 · 数值优化实验室" data-title-en="Weak Wolfe line search · Optimization Lab" data-description-zh="沿固定下降方向试探步长。用函数值和切线斜率判断一步是否满足充分下降与弱曲率条件。" data-description-en="Try a step along a descent direction. Use the function value and slope to test sufficient decrease and weak curvature.">  <script>
+      {
+        const root = document.currentScript.parentElement;
+        let lang = new URLSearchParams(location.search).get('lang');
+        if (lang !== 'en' && lang !== 'zh-CN') {
+          lang = 'zh-CN';
+          try { if (localStorage.getItem('optimization-lab.language') === 'en') lang = 'en'; } catch { /* 读不到就用中文 */ }
+        }
+        root.lang = lang;
+        root.dataset.lang = lang;
+        if (lang === 'en') {
+          document.title = root.dataset.titleEn;
+          document.querySelector('meta[name="description"]')?.setAttribute('content', root.dataset.descriptionEn);
+        }
+      }
+    </script>  <svg id="lab-icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false" width="0" height="0" style="position:absolute;overflow:hidden"><symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v17h18M6 8c3 7 5 8 7 7s4-4 7-10"/></symbol><symbol id="i-graph" viewBox="0 0 24 24"><path d="M3 3v17h18M6 6l4 7 3-4 3 6h4"/></symbol><symbol id="i-map" viewBox="0 0 24 24"><g transform="rotate(-27 12 12)"><ellipse cx="12" cy="12" rx="10" ry="7"/><ellipse cx="12" cy="12" rx="6" ry="4"/><ellipse cx="12" cy="12" rx="2" ry="1.3"/></g></symbol><symbol id="i-stairs" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16"/><path d="M8 7v4h4v4h4v3"/></symbol><symbol id="i-decay" viewBox="0 0 24 24"><path d="M3 3v17h18"/><path d="M6 6c2 5 4 8 7 9.5S18 17 20 17"/></symbol><symbol id="i-sliders" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h3m4 0h11"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></symbol><symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 4v6h6M4 9a8 8 0 1 1 .5 7.5"/></symbol><symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 6h3c4.5 0 6.5 12 11 12h4m-4-4 4 4-4 4M3 18h3c1.6 0 3.2-2.2 4.7-5m2.5-4C14.6 6.9 15.7 6 17 6h4m-4-4 4 4-4 4"/></symbol><symbol id="i-link" viewBox="0 0 24 24"><path d="m9 15 6-6M8 16l-1 1a3.5 3.5 0 0 1-5-5l5-5a3.5 3.5 0 0 1 5 0m0 10a3.5 3.5 0 0 0 5 0l5-5a3.5 3.5 0 0 0-5-5l-1 1"/></symbol><symbol id="i-mouse" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="6"/><path d="M12 6v4"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></symbol><symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14"/></symbol><symbol id="i-next" viewBox="0 0 24 24"><path d="m5 6 9 6-9 6zm12 0v12"/></symbol><symbol id="i-prev" viewBox="0 0 24 24"><path d="m19 6-9 6 9 6zM7 6v12"/></symbol><symbol id="i-first" viewBox="0 0 24 24"><path d="M5 5v14M19 6l-9 6 9 6z"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol><symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-2.6-2-5.7-2.4-9-1.5V19c3.4-.9 6.4-.5 9 1.5 2.6-2 5.6-2.4 9-1.5V4.5c-3.3-.9-6.4-.5-9 1.5Zm0 0v14.5"/></symbol><symbol id="i-external" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol><symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol><symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v16m-6-6 6 6 6-6"/></symbol></svg>  <div class="lab-top"> <a class="pill back-link" href="/lab/optimization/" data-lab-link="home"><span aria-hidden="true">←</span>  <span class="lang-zh" lang="zh-CN">数值优化实验室</span><span class="lang-en" lang="en">Optimization Lab</span></a> <div class="lab-top-tools">  <button class="lab-lang" type="button" lang="en" aria-label="English" aria-pressed="false"> <span class="lab-lang-option lab-w" lang="en" data-text="EN" aria-hidden="true">EN</span> <span class="lab-lang-option lab-w" lang="zh-CN" data-text="中文" aria-hidden="true">中文</span> </button>   <button class="theme-toggle" type="button" aria-label="Dark mode" aria-pressed="false" hidden> <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14A8 8 0 1 1 10 4a7.5 7.5 0 0 0 10 10z"></path></svg> <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"></path></svg> </button> </div> </div>  <div class="method-page lab-legacy">
+    <!-- 页首：面包屑和标题由 shared/lab.js 填，导语和摘要由 copy.js 填 -->
+    <div class="method-hero">
+      <div class="method-intro">
+        <nav data-method-breadcrumb></nav>
+        <h1 id="page-title" data-method-title></h1>
+        <p class="method-lead" data-copy="intro"></p>
+      </div>
+      <aside class="method-summary" aria-labelledby="summary-label">
+        <div class="method-summary-label" id="summary-label" data-copy="summaryLabel"></div>
+        <div class="method-summary-equation" data-tex="\boldsymbol{x}^{(k+1)}=\boldsymbol{x}^{(k)}+\alpha_k\boldsymbol{p}^{(k)}"></div>
+        <p class="method-summary-note" data-copy-html="summaryNote"></p>
+      </aside>
+    </div>
+
+    <!-- 一、问题设置：前提一句，下面三栏（目标函数和起点、下降方向、代入射线得到 φ）。
+         公式里的数（起点、方向、φ）和 model.js 一致，test/page.test.js 核对 -->
+    <section class="method-section" id="setup" aria-labelledby="setup-title">
+      <h2 class="method-section-title" id="setup-title" data-method-label="setup"></h2>
+      <div class="method-panel">
+        <p class="method-setup-head" data-copy-html="assumptions"></p>
+        <div class="method-setup-grid" id="setup-grid">
+          <div>
+            <h3 data-copy="setupObjectiveTitle"></h3>
+            <p data-copy="setupObjectiveNote"></p>
+            <div class="method-setup-math" data-tex="f(\boldsymbol{x})=\tfrac12\bigl(x_1^2+2x_2^2\bigr)"></div>
+            <div class="method-setup-math" data-tex="\nabla f(\boldsymbol{x})=(x_1,\,2x_2)^{\mathsf T}"></div>
+            <div class="method-setup-math" data-tex="\boldsymbol{x}^{(0)}=(-1,\,0)^{\mathsf T}"></div>
+          </div>
+          <div>
+            <h3 data-copy="setupDirectionTitle"></h3>
+            <p data-copy="setupDirectionNote"></p>
+            <div class="method-setup-math" data-tex="\boldsymbol{p}^{(0)}=-\nabla f(\boldsymbol{x}^{(0)})=(1,\,0)^{\mathsf T}"></div>
+            <div class="method-setup-math" data-tex="\nabla f(\boldsymbol{x}^{(0)})^{\mathsf T}\boldsymbol{p}^{(0)}=-1&lt;0"></div>
+          </div>
+          <div>
+            <h3 data-copy-html="setupProfileTitle"></h3>
+            <p data-copy-html="setupProfileNote"></p>
+            <div class="method-setup-math" data-tex="\varphi(\alpha)=f\bigl(\boldsymbol{x}^{(0)}+\alpha\boldsymbol{p}^{(0)}\bigr)"></div>
+            <!-- 推导的后两步各占一行，等号用 \phantom 和第一行对齐；写在同一行的话，窄栏里会折行，对不齐 -->
+            <div class="method-setup-math" data-tex="\phantom{\varphi(\alpha)}=f(\alpha-1,\,0)"></div>
+            <div class="method-setup-math" data-tex="\phantom{\varphi(\alpha)}=\tfrac12(1-\alpha)^2"></div>
+            <div class="method-setup-math" data-tex="\varphi'(\alpha)=\alpha-1"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 二、交互实验：两张图（三维曲面、截面图），参数卡片，判定卡片 -->
+    <section class="method-section" id="experiment" aria-labelledby="experiment-title">
+      <h2 class="method-section-title" id="experiment-title" data-method-label="experiment"></h2>
+      <div class="method-plots" id="plots">
+        <!-- 第一张图：三维曲面（src/surface.js）。tabindex="-1"：“在图中查看”把焦点移到这里 -->
+        <article class="method-panel method-plot" id="surface-card" tabindex="-1" aria-labelledby="surface-title">
+          <div class="method-plot-head">
+            <div class="method-plot-title">
+              <span class="method-plot-icon"><svg class="icon" aria-hidden="true"><use href="#i-cube"/></svg></span>
+              <div>
+                <h3 class="method-card-title" id="surface-title" data-copy="surfaceTitle"></h3>
+                <span data-tex="f(\boldsymbol{x})=\tfrac12\bigl(x_1^2+2x_2^2\bigr)"></span>
+              </div>
+            </div>
+            <button class="method-button" data-variant="quiet" id="reset-view" type="button"><svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg><span data-copy="resetView"></span></button>
+          </div>
+          <div class="method-legend">
+            <span class="method-legend-item"><span class="method-swatch" data-series="1"></span><span data-copy="legendPath"></span></span>
+            <span class="method-legend-item"><span class="method-swatch" data-series="1" data-line="point"></span><span data-copy="legendStart"></span></span>
+            <span class="method-legend-item"><span class="method-swatch" data-series="2" data-line="point"></span><span data-copy="legendTrial"></span></span>
+          </div>
+          <div class="method-plot-body"><div class="wolfe-surface" id="surface"></div></div>
+          <p class="wolfe-plot-note">
+            <span class="wolfe-gesture"><svg class="icon" aria-hidden="true"><use href="#i-mouse"/></svg><span class="wolfe-mouse" data-copy="gestureMouse"></span><span class="wolfe-touch" data-copy="gestureTouch"></span></span>
+            <span data-copy-html="surfaceNote"></span>
+          </p>
+          <div class="method-plot-foot">
+            <span><span data-copy="readTrial"></span> <b id="read-trial"></b></span>
+            <span><span data-copy="readHeight"></span> <b id="read-height"></b></span>
+          </div>
+        </article>
+
+        <!-- 第二张图：截面图（src/chart.js），上半 φ(α)，下半 φ′(α) -->
+        <article class="method-panel method-plot" id="profile-card" aria-labelledby="profile-title">
+          <div class="method-plot-head">
+            <div class="method-plot-title">
+              <span class="method-plot-icon"><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg></span>
+              <div>
+                <h3 class="method-card-title" id="profile-title" data-copy="profileTitle"></h3>
+                <span data-tex="\varphi(\alpha)=\tfrac12(1-\alpha)^2"></span>
+              </div>
+            </div>
+            <span class="method-plot-hint"><span class="wolfe-mouse" data-copy="pickMouse"></span><span class="wolfe-touch" data-copy="pickTouch"></span></span>
+          </div>
+          <div class="method-legend">
+            <span class="method-legend-item"><span class="method-swatch" data-series="1"></span><span data-copy-html="legendValue"></span></span>
+            <span class="method-legend-item"><span class="method-swatch" data-series="2"></span><span data-copy-html="legendSlope"></span></span>
+            <span class="method-legend-item"><span class="method-swatch" data-series="3" data-line="dash"></span><span data-copy="legendBounds"></span></span>
+            <span class="method-legend-item"><span class="method-swatch" data-line="band"></span><span data-copy="legendBand"></span></span>
+          </div>
+          <div class="method-plot-body"><div class="wolfe-profile" id="profile"></div></div>
+          <div class="method-plot-foot">
+            <span data-copy="readInterval"></span>
+            <b id="read-interval"></b>
+          </div>
+        </article>
+      </div>
+
+      <!-- 参数卡片：三个参数（main.js 生成）、c₁ < c₂ 的联动说明、步长预设 -->
+      <section class="method-panel method-params" aria-labelledby="params-title">
+        <div class="method-params-head">
+          <h3 class="method-card-title" id="params-title"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg><span data-method-label="parameters"></span></h3>
+          <button class="method-button" data-variant="quiet" id="reset-params" type="button"><svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg><span data-method-label="reset"></span></button>
+        </div>
+        <div class="method-params-body" id="params">
+          <div class="method-param-grid" id="param-grid"></div>
+          <p class="wolfe-link-rule"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg><span><span data-copy-html="linkRule"></span> <output id="peer-move" role="status"></output></span></p>
+          <div class="method-choice-row">
+            <span class="method-choice-label" id="presets-label" data-copy="presetsLabel"></span>
+            <div class="method-choice-group" id="presets" role="group" aria-labelledby="presets-label">
+              <button class="method-choice" type="button" data-preset="short" aria-pressed="false" data-copy="presetShort"></button>
+              <button class="method-choice" type="button" data-preset="minimum" aria-pressed="false" data-copy="presetMinimum"></button>
+              <button class="method-choice" type="button" data-preset="past" aria-pressed="false" data-copy="presetPast"></button>
+              <button class="method-choice" type="button" data-preset="long" aria-pressed="false" data-copy="presetLong"></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 判定卡片：结论（role="status"，读屏软件会读出变化），下面两项检验各自代入后的数字 -->
+      <section class="method-panel wolfe-decision" aria-labelledby="verdict-title">
+        <div class="method-verdict" id="verdict" data-state="pass" role="status" aria-atomic="true">
+          <span class="method-verdict-icon" id="verdict-icon"></span>
+          <div><h3 class="method-card-title" id="verdict-title"></h3><p id="verdict-reason"></p></div>
+        </div>
+        <div class="wolfe-conditions">
+          <article class="wolfe-condition" aria-labelledby="armijo-title">
+            <div class="wolfe-condition-head"><h4 id="armijo-title" data-copy="armijoName"></h4><span class="method-status wolfe-status" id="armijo-status"></span></div>
+            <div class="wolfe-condition-math"><span data-tex="\varphi(\alpha)\le\varphi(0)+c_1\alpha\varphi'(0)"></span><output class="wolfe-calc" id="armijo-calc"></output></div>
+            <p class="wolfe-condition-note" id="armijo-note"></p>
+          </article>
+          <article class="wolfe-condition" aria-labelledby="curvature-title">
+            <div class="wolfe-condition-head"><h4 id="curvature-title" data-copy="curvatureName"></h4><span class="method-status wolfe-status" id="curvature-status"></span></div>
+            <div class="wolfe-condition-math"><span data-tex="\varphi'(\alpha)\ge c_2\varphi'(0)"></span><output class="wolfe-calc" id="curvature-calc"></output></div>
+            <p class="wolfe-condition-note" id="curvature-note"></p>
+          </article>
+        </div>
+      </section>
+    </section>
+
+    <!-- 三、原理与解读：一行一个问题。每行先给公式，再说它在量什么，最后说改参数时图上什么在动（带小眼睛的那句） -->
+    <section class="method-section method-reading" id="guide" aria-labelledby="guide-title" tabindex="-1">
+      <div class="method-reading-header"><h2 class="method-section-title" id="guide-title" data-method-label="guide"></h2></div>
+      <div id="guide-rows">
+        <section class="method-reading-row">
+          <h3 data-copy="guideWolfeTitle"></h3>
+          <div class="method-reading-body">
+            <div class="method-equation" data-tex="\varphi'(\alpha)=\nabla f\bigl(\boldsymbol{x}^{(k)}+\alpha\boldsymbol{p}^{(k)}\bigr)^{\mathsf T}\boldsymbol{p}^{(k)}"></div>
+            <p data-copy-html="guideWolfe"></p>
+          </div>
+        </section>
+        <section class="method-reading-row">
+          <h3 data-copy="guideArmijoTitle"></h3>
+          <div class="method-reading-body">
+            <div class="method-equation" data-tex="\varphi(0)-\varphi(\alpha)\ge c_1\bigl[-\alpha\varphi'(0)\bigr]"></div>
+            <p data-copy-html="guideArmijoWhat"></p>
+            <p class="method-look"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg><span data-copy-html="guideArmijoMove"></span></p>
+          </div>
+        </section>
+        <section class="method-reading-row">
+          <h3 data-copy="guideCurvatureTitle"></h3>
+          <div class="method-reading-body">
+            <div class="method-equation" data-tex="\varphi'(\alpha)\ge c_2\varphi'(0)"></div>
+            <p data-copy-html="guideCurvatureWhat"></p>
+            <p class="method-look"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg><span data-copy-html="guideCurvatureMove"></span></p>
+          </div>
+        </section>
+        <section class="method-reading-row">
+          <h3 data-copy="guideIntervalTitle"></h3>
+          <div class="method-reading-body">
+            <div class="method-equation" data-tex="1-c_2\le\alpha\le2(1-c_1)"></div>
+            <p data-copy-html="guideIntervalWhat"></p>
+            <p class="method-look"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg><span data-copy-html="guideIntervalMove"></span></p>
+            <p class="wolfe-interval"><span data-copy="guideIntervalNow"></span><span id="guide-interval"></span></p>
+          </div>
+        </section>
+        <section class="method-reading-row">
+          <h3 data-copy-html="guideOrderTitle"></h3>
+          <div class="method-reading-body">
+            <p data-copy-html="guideOrder"></p>
+            <details class="method-disclosure">
+              <summary data-copy="guideProofTitle"></summary>
+              <p data-copy-html="guideProof"></p>
+            </details>
+          </div>
+        </section>
+        <section class="method-reading-row">
+          <h3 data-copy="guideSearchTitle"></h3>
+          <div class="method-reading-body">
+            <p data-copy-html="guideSearch"></p>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- 四、算例：共用的量（三栏），三个算例（src/examples.js 生成，右上角“在图中查看”），最后反推系数范围 -->
+    <section class="method-section" id="examples" aria-labelledby="examples-title">
+      <h2 class="method-section-title" id="examples-title" data-method-label="examples"></h2>
+      <p class="method-section-lead" data-copy-html="examplesLead"></p>
+      <div class="method-panel wolfe-givens"><div class="method-setup-grid" id="example-givens"></div></div>
+      <div class="method-examples" id="example-list"></div>
+      <p class="wolfe-cutoff" id="example-cutoff"></p>
+    </section>
+
+    <!-- 五、延伸阅读：只列书，不放没核对过的网址 -->
+    <section class="method-section" id="further" aria-labelledby="further-title">
+      <h2 class="method-section-title" id="further-title" data-method-label="further"></h2>
+      <ul class="method-further" id="further-list">
+        <li>J. Nocedal and S. J. Wright, <em>Numerical Optimization</em>, 2nd ed., Springer, 2006. <span class="method-further-note" data-copy="furtherNocedal"></span></li>
+        <li>J. E. Dennis Jr. and R. B. Schnabel, <em>Numerical Methods for Unconstrained Optimization and Nonlinear Equations</em>, SIAM, 1996. <span class="method-further-note" data-copy="furtherDennis"></span></li>
+        <li>S. Boyd and L. Vandenberghe, <em>Convex Optimization</em>, Cambridge University Press, 2004. <span class="method-further-note" data-copy="furtherBoyd"></span></li>
+      </ul>
+    </section>
+  </div>  </div>   <footer> <figure class="motto"> <blockquote cite="https://doi.org/10.1093/mind/LIX.236.433">
+We can only see a short distance ahead, but we can see plenty there that needs to be done.
+</blockquote> <figcaption>Alan Turing</figcaption> </figure> <p>Last updated December 2026</p> </footer> </main> </div>  <button class="back-to-top" type="button" aria-label="Back to top" title="Back to top" hidden> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"></path></svg> </button> </body> </html><script type="module" src="/_astro/wolfe.astro_astro_type_script_index_0_lang.CiYu09gK.js"></script>

@@ -1,0 +1,60 @@
+<!DOCTYPE html> <html lang="en"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+    @media (prefers-reduced-motion: no-preference) {
+      @view-transition { navigation: auto; }
+    }
+  </style><title>Blog | Huanjie Dong</title><meta name="description" content="Blog posts by Huanjie Dong."><meta name="color-scheme" content="light dark"><meta name="theme-color" content="#edf3f1" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#171d1d" media="(prefers-color-scheme: dark)"><link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="preload" href="/assets/fonts/cormorant-italic-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/assets/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin><script>
+    // 外面这对花括号是一个块，里面用 let 声明的变量只在块里有效，不会变成全局变量。
+    // try … catch：浏览器禁用了本地存储时，读 localStorage 会报错，这时当作没选过
+    {
+      let theme = null;
+      try { theme = localStorage.getItem('theme'); } catch { /* 读不到就当没选过 */ }
+      if (theme !== 'light' && theme !== 'dark') {
+        theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      document.documentElement.dataset.theme = theme;
+    }
+  </script><script>
+    {
+      // 页面的深度：主页 0，文章列表 1，文章 2。列表第 n 页记成 1 + n/1000：从第 1 页翻到第 2 页也算往里走，
+      // 翻回来算往回走，而且都比文章浅。
+      // 实验室（2026-12-22 加）：方法目录 /lab/optimization/ 记 1，方法页 /lab/optimization/<方法>/ 记 2，
+      // 所以主页 → 目录 → 方法页是往里走，方法页的 ← Optimization Lab、目录页的 Back to home 是往回走。其他地址当作 0
+      const depth = (path) => {
+        if (!path.endsWith('/')) path += '/'; // /blog/2 和 /blog/2/ 当作同一页
+        if (path === '/') return 0;
+        const list = path.match(/^\/blog\/(\d+\/)?$/); // 正则表达式：/blog/ 或 /blog/数字/
+        if (list) return 1 + parseInt(list[1] || '1', 10) / 1000;
+        if (path === '/lab/optimization/') return 1;
+        if (path.startsWith('/lab/optimization/')) return 2;
+        return path.startsWith('/blog/') ? 2 : 0;
+      };
+      // try … catch：浏览器禁用了存储时读写会报错，这时不管方向，一律按往里走
+      window.addEventListener('pageswap', () => {
+        try { sessionStorage.setItem('page-from', location.pathname); } catch { /* 记不下就算了 */ }
+      });
+      window.addEventListener('pagereveal', (event) => {
+        // viewTransition 是这次换页的动画；没有动画时它是 null（比如从别的网站进来、系统开了“减少动态效果”）
+        if (!event.viewTransition) return;
+        let back;
+        // navigation.activation 记着这一页是怎么来的（Navigation API）：navigationType 是 traverse 表示在历史记录里走
+        // （浏览器的后退、前进、history.go），from 是离开的那一条记录、entry 是到达的这一条，index 是在历史记录里的位置，越小越早。
+        // 往前面的记录走就是往回走，不管两页谁深谁浅（2026-12-22 改）：原来只比深度，在第 2 页点 ← Newer 回到第 1 页，
+        // 再按浏览器的后退回第 2 页，第 2 页比第 1 页深，播的却是往里走。
+        // ?. ：没有 Navigation API 的浏览器，或者离开的不是本站页面（from 是 null），得到 undefined，undefined >= 0 不成立，照深度判断
+        const activation = window.navigation?.activation;
+        if (activation?.navigationType === 'traverse' && activation.from?.index >= 0) {
+          back = activation.entry.index < activation.from.index;
+        } else {
+          let from = null;
+          try { from = sessionStorage.getItem('page-from'); } catch { /* 读不到就当往里走 */ }
+          back = from !== null && depth(location.pathname) < depth(from);
+        }
+        // ?. ：旧一点的浏览器没有 types，就不贴标签，site.css 里的滑动不生效，换成浏览器默认的淡入淡出
+        event.viewTransition.types?.add(back ? 'back' : 'forward');
+      });
+    }
+  </script><link rel="stylesheet" href="/assets/css/site.css"><script src="/assets/js/site.js" defer></script></head>  <body class="subpage">  <div class="backdrop-panel" aria-hidden="true"></div> <div class="backdrop" aria-hidden="true"></div>  <div class="topbar"> <div class="topbar-row"> <a class="topbar-name" href="/">Huanjie Dong</a>   <button class="theme-toggle" type="button" aria-label="Dark mode" aria-pressed="false" hidden> <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14A8 8 0 1 1 10 4a7.5 7.5 0 0 0 10 10z"></path></svg> <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"></path></svg> </button>  <button class="menu-button" type="button" aria-expanded="false" aria-controls="topbar-menu" hidden>
+Menu
+<svg class="icon-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> <svg class="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg> </button> </div> <nav class="topbar-menu" id="topbar-menu" aria-label="Sections"></nav> </div> <div class="layout"> <header class="side">  <div class="photo-frame"> <div class="photo placeholder" hidden aria-hidden="true">HD</div> <picture> <source media="(max-width: 960px)" srcset="/assets/img/profile-square.jpg" width="480" height="480"> <img class="photo" src="/assets/img/profile.jpg" alt="Huanjie Dong" width="840" height="560" onerror="this.hidden = true; this.closest('.photo-frame').querySelector('.placeholder').hidden = false;"> </picture> </div>  <p class="name"><a href="/">Huanjie Dong</a></p>  <nav class="toc" aria-label="Sections"> <ol> <li><a href="/#about">About</a></li><li><a href="/#publications">Publications</a></li><li><a href="/#experience">Experience</a></li><li><a href="/#projects">Projects</a></li><li><a href="/#notes">Notes</a></li><li><a href="/blog/" class="active" aria-current="page">Blog</a></li> </ol> </nav>  <div class="side-foot"> <div class="social">  <span class="social-group"> <a href="mailto:dhjdong@ucdavis.edu" title="Email"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m3 7 9 6 9-6"></path></svg> <span class="link-label">Email</span> </a>  <a href="https://drive.google.com/file/d/10gSFpVVEkNkXVfGXCoVDpwFxxjebskVS/view" target="_blank" rel="noopener" title="CV"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path><path d="M14 3v5h5M11.4 12.4a2.1 2.4 0 1 0 0 4.2M12.8 12.2l1.6 4.6 1.6-4.6"></path></svg> <span class="link-label">CV</span> </a>  <a href="https://scholar.google.com/citations?user=3g6WPRUAAAAJ" title="Google Scholar"> <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5.242 13.769L0 9.5 12 0l12 9.5-5.242 4.269C17.548 11.249 14.978 9.5 12 9.5c-2.977 0-5.548 1.748-6.758 4.269zM12 10a7 7 0 1 0 0 14 7 7 0 0 0 0-14z"></path></svg> <span class="link-label">Google Scholar</span> </a> </span>  <span class="social-group"> <a href="https://github.com/donghuanjie" title="GitHub"> <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path></svg> <span class="link-label">GitHub</span> </a>  <a href="https://www.linkedin.com/in/donghuanjie/" title="LinkedIn"> <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5 2h14a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3zM5.6 7.2a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0zM5.8 10h2.8v8.6H5.8zM10.6 10h2.7v1.2c.5-.8 1.4-1.4 2.7-1.4c2.1 0 3.2 1.3 3.2 3.7v5.1h-2.8v-4.7c0-1.1-.4-1.8-1.4-1.8s-1.6.7-1.6 1.8v4.7h-2.8z"></path></svg> <span class="link-label">LinkedIn</span> </a> </span> </div>   <button class="theme-toggle" type="button" aria-label="Dark mode" aria-pressed="false" hidden> <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14A8 8 0 1 1 10 4a7.5 7.5 0 0 0 10 10z"></path></svg> <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"></path></svg> </button> </div> </header> <main>   <section aria-labelledby="blog-title">  <a class="pill back-link" href="/" data-back-home><span aria-hidden="true">←</span> Back to home</a>  <h1 class="eyebrow" id="blog-title">Blog</h1>  <article class="entry timeline-item"> <p class="when"><time datetime="2024-03-17">Mar 17, 2024</time></p> <div> <h2><a href="/blog/pirate-game/">The Pirate Game: Backward Induction and a Few Variants</a> </h2> <p class="desc">How n pirates split k gold coins by backward induction, and how the rules change the answer.</p> </div> </article><article class="entry timeline-item"> <p class="when"><time datetime="2024-03-15">Mar 15, 2024</time></p> <div> <h2><a href="/blog/eulerian-path/">Eulerian Paths and Hierholzer’s Algorithm</a> </h2> <p class="desc">When a graph can be drawn in one stroke, and how Hierholzer’s algorithm finds that stroke.</p> </div> </article><article class="entry timeline-item"> <p class="when"><time datetime="2024-02-06">Feb 6, 2024</time></p> <div> <h2><a href="/blog/maxout/">The Maxout Activation Function</a> </h2> <p class="desc">A unit that outputs the largest of k linear functions, what it can represent and what it costs.</p> </div> </article><article class="entry timeline-item"> <p class="when"><time datetime="2024-01-24">Jan 24, 2024</time></p> <div> <h2><a href="/blog/leetcode-combination-sum/">LeetCode Combination Sum I, II and III</a> </h2> <p class="desc">One backtracking template and three variations: reuse, repeated inputs and a fixed count.</p> </div> </article>   </section>   <footer> <figure class="motto"> <blockquote cite="https://doi.org/10.1093/mind/LIX.236.433">
+We can only see a short distance ahead, but we can see plenty there that needs to be done.
+</blockquote> <figcaption>Alan Turing</figcaption> </figure> <p>Last updated December 2026</p> </footer> </main> </div>  <button class="back-to-top" type="button" aria-label="Back to top" title="Back to top" hidden> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"></path></svg> </button> </body> </html>
