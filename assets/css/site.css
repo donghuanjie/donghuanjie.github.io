@@ -37,7 +37,7 @@
     文章正文                  .prose（字号、行距继承 body，和主页正文一样），小标题 .prose h2、.prose h3，代码 .prose code、.prose pre，
                               公式的大小 .prose .katex，单独成行的公式 .prose .katex-display，脚注 .prose .footnotes，
                               手写的示意图 .prose figure、图注 .prose figcaption，图里的颜色 .fig-water、.fig-node 等几条 .fig-*
-    页脚                      footer
+    页脚                      footer（只在主页有；别的页面底部的留白是 .subpage main 的 padding-bottom）
     手机顶栏                  .topbar-name、.menu-button、.topbar-menu ol a
   哪些段落两端对齐：在本文件里搜“整段文字两端对齐”。
   换页时右栏滑出、滑入的动画：搜“换页动画”。滑多远改 --page-shift，快慢改 ::view-transition-old(root)、::view-transition-new(root) 两条里的时长。
@@ -668,6 +668,10 @@ footer { margin-top: auto; padding: 88px 0 32px; color: var(--faint); font-size:
    细线是 ::before 画的：内容为空、高 1px、背景用文字颜色（currentColor）。想要更长或更短，改 width */
 .motto figcaption { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 8px; color: var(--faint); font-size: .85rem; }
 .motto figcaption::before { content: ""; width: 32px; height: 1px; background: currentColor; }
+/* 没有页脚的页面：页脚只在主页有（本人要求，2026-12-23），博客和实验室的页面（<body class="subpage">）
+   靠 main 的下内边距和窗口底边隔开。96px 比顶部留白（--page-top，80px）略多：最后一行下面还空一截，
+   滚到底时回到顶部按钮（离底边 32px、高 44px）也压不到内容。手机和平板上的值在窄屏那段 */
+.subpage main { padding-bottom: 96px; }
 
 /* ---------- 文章页（/blog/文章名/） ---------- */
 /* 文章和主页右栏一样宽，左右的页边距和主页完全一样（本人要求，2026-12-22）：电脑上最宽 912px，右边离窗口边缘和主页一样是一段 --u。
@@ -1063,6 +1067,8 @@ html:active-view-transition-type(forward, back)::view-transition-new(backdrop-pa
   main { padding-top: 48px; }
   section + section { margin-top: 64px; }
   footer { padding: 64px 0 24px; }
+  /* 没有页脚的页面：回到顶部按钮在右下角，离底边 20px、高 44px，下面留 80px，滚到底时按钮不压住最后一行 */
+  .subpage main { padding-bottom: 80px; }
 }
 /* 博客的页面（<body class="subpage">）在窄屏时不显示页头：照片、姓名、联系方式只在主页上有，这些页面最上面只有顶栏，
    顶栏左边一直显示名字（见“手机顶栏”一段的 .subpage）。本人要求，2026-12-22：原来每篇文章都要先滑过一整块页头才看到正文。
