@@ -18,7 +18,9 @@
       // 页面的深度：主页 0，文章列表 1，文章 2。列表第 n 页记成 1 + n/1000：从第 1 页翻到第 2 页也算往里走，
       // 翻回来算往回走，而且都比文章浅。
       // 实验室（2026-12-22 加）：方法目录 /lab/optimization/ 记 1，方法页 /lab/optimization/<方法>/ 记 2，
-      // 所以主页 → 目录 → 方法页是往里走，方法页的 ← Optimization Lab、目录页的 Back to home 是往回走。其他地址当作 0
+      // 所以主页 → 目录 → 方法页是往里走，方法页的 ← Optimization Lab、目录页的 Back to home 是往回走。
+      // 其他地址当作 1（2026-12-23 改，原来是 0）：本站只有这几种页面，别的地址打开的都是 404 页，地址就是访客打错的那个。
+      // 记成 1，在 404 页点 Back to home 回主页才是往回走；记成 0 和主页一样深，播的是往里走
       const depth = (path) => {
         if (!path.endsWith('/')) path += '/'; // /blog/2 和 /blog/2/ 当作同一页
         if (path === '/') return 0;
@@ -26,7 +28,7 @@
         if (list) return 1 + parseInt(list[1] || '1', 10) / 1000;
         if (path === '/lab/optimization/') return 1;
         if (path.startsWith('/lab/optimization/')) return 2;
-        return path.startsWith('/blog/') ? 2 : 0;
+        return path.startsWith('/blog/') ? 2 : 1;
       };
       // try … catch：浏览器禁用了存储时读写会报错，这时不管方向，一律按往里走
       window.addEventListener('pageswap', () => {
@@ -37,7 +39,7 @@
         if (!event.viewTransition) return;
         let back;
         // navigation.activation 记着这一页是怎么来的（Navigation API）：navigationType 是 traverse 表示在历史记录里走
-        // （浏览器的后退、前进、history.go），from 是离开的那一条记录、entry 是到达的这一条，index 是在历史记录里的位置，越小越早。
+        // （浏览器的后退、前进、history.go、navigation.traverseTo），from 是离开的那一条记录、entry 是到达的这一条，index 是在历史记录里的位置，越小越早。
         // 往前面的记录走就是往回走，不管两页谁深谁浅（2026-12-22 改）：原来只比深度，在第 2 页点 ← Newer 回到第 1 页，
         // 再按浏览器的后退回第 2 页，第 2 页比第 1 页深，播的却是往里走。
         // ?. ：没有 Navigation API 的浏览器，或者离开的不是本站页面（from 是 null），得到 undefined，undefined >= 0 不成立，照深度判断

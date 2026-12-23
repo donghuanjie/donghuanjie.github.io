@@ -1,14 +1,16 @@
 /*
   全站脚本。每一页共用的外框 src/layouts/BaseLayout.astro 在 <head> 里用 <script src="/assets/js/site.js" defer> 引入，
-  文件放在 public/assets/js/，Astro 原样发布，不打包、不改写。
-  主页和博客的页面都加载它，所以用到某个元素之前先看这一页有没有：页内的目录链接、卡片的配图只有主页才有，别的页面上跳过。
+  文件放在 public/assets/js/，Astro 原样发布，不打包、不改写，注释也留着（样式表 site.css 生成网站时去掉注释，这个文件不去：
+  它是 defer 加载的，不挡页面第一次显示，2026-12-23 代码审查后定）。
+  每一页（主页、博客、实验室、404 页）都加载它，所以用到某个元素之前先看这一页有没有：页内的目录链接只有主页才有，
+  卡片的配图只在主页和实验室目录页上有，别的页面上跳过。
   做七件事：
-    1. 目录高亮（scrollspy）：滚到哪一节，左栏目录就高亮哪一项（只在主页；博客的页面上高亮 Blog，由 BaseLayout 写好）；
+    1. 目录高亮（scrollspy）：滚到哪一节，左栏目录就高亮哪一项（只在主页；博客的页面上高亮 Blog，实验室的页面上高亮 Notes，由 BaseLayout 写好）；
     2. 手机等不能悬停的设备上，卡片滚进屏幕时自动播放配图动画；
     3. 手机和平板的顶栏：展开菜单，往下滚时隐藏，往上滚时出现；
     4. 深色和浅色模式的切换按钮；
     5. 回到顶部按钮（手机、平板和电脑上都有，出现的位置和滚多远出现各不一样）；
-    6. 博客列表和文章页最上面的 Back to home 按钮：回主页，回到离开主页时滚到的位置（只在博客的页面）；
+    6. Back to home 按钮（博客列表、文章页、实验室目录和 404 页最上面）：回主页，回到离开主页时滚到的位置；
     7. 页面加载完以后才打开平滑滚动（点目录、回到顶部时用）。
   另有一段第 1、3 部分共用的“页内跳转”（写在第 1 部分前面，2026-12-22 加）：点目录这类页内链接时，记下正在跳去哪里；
   新打开带 # 的网址时，记下浏览器还在自己滚到那里（landing）。
@@ -30,7 +32,8 @@
 //   - 页面根本不用动（已经在那个位置，或者早就滚到底了）：浏览器既不发 scroll 也不发 scrollend，100 毫秒后还没动过就算跳完；
 //   - 人自己动了滚轮、手指、键盘、鼠标：马上算跳完，之后的滚动是人滚的，目录高亮、顶栏照常跟着走；
 //   - 最多 3 秒。
-// 只有“点了页内链接”才算跳转。刷新、浏览器的前进后退、打开带 # 的网址时，是浏览器自己把页面放到某个位置，按位置算就行
+// 只有“点了页内链接”和“在地址栏里只改 # 后面的部分”（2026-12-23 加，见 setupJumps 最后）才算跳转。
+// 刷新、浏览器的前进后退、打开带 # 的网址时，是浏览器自己把页面放到某个位置，按位置算就行
 // （新打开带 # 的网址另有一条，见下面的 landing）。
 // 第三次检查后的那一版只看“150 毫秒内有没有 scroll 事件”，还把网址里的 # 也当成跳转，第四次检查查出几个问题：
 // 人跳完马上接着滚，整段都算在跳，顶栏不藏、高亮不跟；页面卡住一下，计时又提前算跳完；
@@ -109,7 +112,7 @@ function setupJumps() {
     // 按着 Cmd、Ctrl 这些键点，或者用中键点，是在新标签页里打开，这一页不动
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
     // 只有 # 后面不同、其余（协议和域名 origin、路径 pathname、? 后面的部分 search）都和这一页一样的，才是页内链接。
-    // 博客的页面上左栏目录是 /#about，要先回主页，不算
+    // 主页以外的页面上左栏目录是 /#about，要先回主页，不算
     if (link.origin !== location.origin || link.pathname !== location.pathname || link.search !== location.search) return;
     const target = elementForHash(link.hash);
     if (target) startJump(target);
@@ -137,13 +140,23 @@ function setupJumps() {
       endJump();
     }, { passive: true, capture: true });
   });
+  // 只改地址栏里 # 后面的部分（比如在主页上把 /#about 改成 /#notes 再按回车）：同一页里换一节，没有点链接，上面的 click 收不到，
+  // 浏览器直接滚过去，目录高亮只能按位置算。窗口高时 Notes 的标题滚到底也到不了判定线，高亮落到了 Blog（2026-12-23 代码审查时发现）。
+  // Navigation API 的 navigate 事件在每次跳转之前发出（点链接、改地址栏、脚本改网址都算）：hashChange 是 true 表示只换了 # 后面的部分；
+  // navigationType 是 traverse 的是浏览器的前进后退，照旧按位置算；点页内链接时 click 已经先开始了同一个跳转（target === jumpTarget），
+  // 不再开始一次。没有 Navigation API 的浏览器，window.navigation?. 得到 undefined，不登记，照旧按位置算
+  window.navigation?.addEventListener('navigate', (event) => {
+    if (!event.hashChange || event.navigationType === 'traverse') return;
+    const target = elementForHash(new URL(event.destination.url).hash);
+    if (target && target !== jumpTarget) startJump(target);
+  });
 }
 
 // ---------- 1. 目录高亮（scrollspy） ----------
 function setupScrollspy() {
   // 左栏目录和手机顶栏菜单里的页内链接一起高亮（菜单里的是从目录复制的，见第 3 部分）。
   // [href^="#"] 是属性选择器：href 以 # 开头的链接，也就是跳到本页某一节的链接。
-  // 博客的页面上目录链接都要先回主页（/#about），一个页内链接也没有，就不用做高亮
+  // 主页以外的页面上目录链接都要先回主页（/#about），一个页内链接也没有，就不用做高亮
   const tocLinks = [...document.querySelectorAll('.toc a[href^="#"], .topbar-menu a[href^="#"]')];
   const sections = [...document.querySelectorAll('main section[id]')];
   if (!tocLinks.length || !sections.length) return;
@@ -290,7 +303,8 @@ function setupScrollspy() {
 // ---------- 2. 手机上自动播放配图 ----------
 function autoplayThumbs() {
   // matchMedia('(hover: hover)') 判断主要输入设备能不能悬停：鼠标能，手指不能。能悬停就不需要自动播放。
-  // 卡片（连同配图）都是生成网站时写好的 HTML，脚本运行时已经在页面里，直接找就行；博客的页面上没有配图，下面什么也不做
+  // 卡片（连同配图）都是生成网站时写好的 HTML，脚本运行时已经在页面里，直接找就行；博客的页面上没有配图，下面什么也不做。
+  // 实验室目录页的卡片也有 .thumb（里面是 canvas 画的预览图），一样会加上 is-live，但没有样式用到它，不起作用
   if (window.matchMedia('(hover: hover)').matches) return;
   // 卡片有 60% 露在屏幕里时开始播，整张滚出屏幕才停（2026-12-22 改）。
   // threshold 是“露出多少时通知我”：[0, 0.6] 表示刚露出一点（或刚完全离开）、露出 60% 这两个时刻各通知一次。
@@ -311,7 +325,7 @@ function autoplayThumbs() {
 // 顶栏只在宽度 ≤ 960px 时显示（由 CSS 决定）。这里做三件事：
 //   a. 菜单：从左栏复制目录，点 Menu 展开或收起（联系方式不复制，菜单里只放各节的导航，本人要求，2026-12-22）；
 //   b. 往下滚时把顶栏藏起来，往上滚时拿回来（页内跳转的途中不藏）；
-//   c. 页头的大名字被顶栏盖住以后，顶栏左边才显示名字（博客的页面在窄屏时没有页头，一打开就显示）。
+//   c. 页头的大名字被顶栏盖住以后，顶栏左边才显示名字（主页以外的页面在窄屏时没有页头，一打开就显示）。
 function setupTopbar() {
   const bar = document.querySelector('.topbar');
   const button = bar.querySelector('.menu-button');
@@ -345,7 +359,7 @@ function setupTopbar() {
     if (event.target.closest('a')) setMenu(false);
   });
   // focusout：焦点离开顶栏里的某个元素时触发（会从里面的元素一路“冒泡”到 bar）。
-  // event.relatedTarget 是焦点要去的那个元素：它不在顶栏里，说明用 Tab 走出了菜单，焦点要落到菜单盖住的地方（主页上是页头的链接，博客的页面上是 ← Back to home），
+  // event.relatedTarget 是焦点要去的那个元素：它不在顶栏里，说明用 Tab 走出了菜单，焦点要落到菜单盖住的地方（主页上是页头的链接，别的页面上是最上面的 ← Back to home 这类返回按钮），
   // 菜单开着的话人就看不到焦点在哪，所以收起来（2026-12-22 加）。
   // relatedTarget 是 null 时不收：切到别的窗口、点菜单里的空白处，焦点没有去处，菜单应该留着
   bar.addEventListener('focusout', (event) => {
@@ -407,11 +421,14 @@ function setupTopbar() {
   });
 
   // c. rootMargin 把观察区域的上边缘往下移一个顶栏的高度：大名字一钻到顶栏底下，就算“看不见了”。
-  //    姓名在主页上是 <h1>，在博客的页面上是 <p>（那里各有自己的 <h1>：文章页是文章标题，文章列表页是 Blog），
-  //    两处都有 class="name"，所以按 class 找。
-  //    博客的页面上窄屏时整个页头都不显示（site.css 的 .subpage），大名字看不见，这里总是加上 .show-name；
-  //    不过那些页面上的顶栏名字由 CSS 直接显示，不等这里，页面一出来就有
-  new IntersectionObserver(([entry]) => {
+  //    姓名在主页上是 <h1>，在别的页面上是 <p>（那些页面各有自己的 <h1>：文章页是文章标题，文章列表页是 Blog，
+  //    实验室各页是自己的标题，404 页是 Page not found），两处都有 class="name"，所以按 class 找。
+  //    主页以外的页面上窄屏时整个页头都不显示（site.css 的 .subpage），大名字看不见，这里总是加上 .show-name；
+  //    不过那些页面上的顶栏名字由 CSS 直接显示，不等这里，页面一出来就有。
+  //    回调一次可能收到好几条记录（滚得很快、刚开始观察时），按时间先后排，最后一条才是现在的状态；
+  //    2026-12-23 以前写成 ([entry]) 只看第一条，可能按过时的状态显示或藏起名字（代码审查时发现）
+  new IntersectionObserver((entries) => {
+    const entry = entries[entries.length - 1];
     bar.classList.toggle('show-name', !entry.isIntersecting);
   }, { rootMargin: `-${barHeight}px 0px 0px 0px` }).observe(document.querySelector('.side .name'));
 }
@@ -419,8 +436,8 @@ function setupTopbar() {
 // ---------- 4. 深色和浅色模式 ----------
 // 用哪套配色由 <html data-theme="light 或 dark"> 决定，site.css 按这个属性换一组颜色变量。
 // 页面刚打开时，BaseLayout.astro <head> 里那段小脚本已经定好了 data-theme（访客选过的，或者跟系统设置）。
-// 这里管切换按钮和之后的变化。按钮有两个：电脑上在左栏底部，手机和平板上在顶栏，CSS 按宽度只显示一个，
-// 所以每次都把两个按钮一起更新。
+// 这里管切换按钮和之后的变化。按钮有两到三个：电脑上在左栏底部（实验室的页面没有左栏，在右栏最上面一行），
+// 手机和平板上在顶栏，CSS 按宽度只显示一个，所以每次都把所有按钮一起更新。
 function setupTheme() {
   const root = document.documentElement; // 就是 <html> 元素
   const buttons = document.querySelectorAll('.theme-toggle');
@@ -520,7 +537,7 @@ function setupTheme() {
 // 往下滚过一段距离后，右下角出现按钮，点一下回到页面最上面。按钮放在哪里由 site.css 的 .back-to-top 定。
 // 滚多远出现，两种设备不一样（本人要求按设备定一个合适的距离，2026-12-21）：
 //   手机和平板（宽度 ≤ 960px）：滚过一屏。页面是一长列，主页的页头（照片、姓名、链接）整个滚出屏幕以后才需要它
-//   （博客的页面在窄屏时没有页头，也按一屏算）。
+//   （主页以外的页面在窄屏时没有页头，也按一屏算）。
 //   电脑：滚过 600px，屏幕很矮时最多一屏。电脑屏幕高、主页只有两三屏长，等滚过一整屏才出现就太晚了：
 //     1920×1080 的显示器上主页一共只能往下滚约 1610px，滚过一屏（1080px）时已经滚了三分之二
 //     （2026-12-22 量的；12-21 加这个按钮时只有约 1160px，后来文章发布、主页多了 Blog 一节）。
@@ -551,6 +568,7 @@ function setupBackToTop() {
     window.scrollTo({ top: 0 });
     // 回到顶部后按钮会藏起来，键盘焦点不能留在看不见的按钮上，要移到页面最上面的一个控件：
     //   手机和平板上是顶栏的 Menu 按钮；电脑上没有顶栏，是左栏的第一个链接（主页上是目录的 About，文章页上是姓名）。
+    //   电脑上实验室的页面不显示左栏，.side a 藏着，focus() 不起作用，焦点留在按钮上（2026-12-23 代码审查时发现，暂时没改）。
     // preventScroll: true 只移动焦点，不要为了让它出现在屏幕里再滚一次。?. ：找不到这个元素时什么也不做
     const first = narrow.matches ? document.querySelector('.menu-button') : document.querySelector('.side a');
     first?.focus({ preventScroll: true });
@@ -558,7 +576,8 @@ function setupBackToTop() {
 }
 
 // ---------- 6. 回主页按钮 ----------
-// 博客列表和文章页最上面的 ← Back to home（HTML 里写了 data-back-home 的链接，见 src/pages/blog/ 里的两个页面）。
+// 博客列表、文章页、实验室目录和 404 页最上面的 ← Back to home（HTML 里写了 data-back-home 的链接：
+// src/pages/blog/ 里的两个页面、src/lab/optimization/LabPage.astro、src/pages/404.astro）。
 // 点了回主页，而且回到离开主页时滚到的位置（本人要求，2026-12-21。原来是“回上一页”：在列表里翻过几页，就要点几次才回得去）：
 //   这个标签页里之前打开过主页的：退回最近的那一条主页记录，等于连按几次浏览器的后退，中间的列表页、文章页一起跳过。
 //     浏览器退回一条记录时会还原那一页原来滚到的位置：从主页 Blog 一节点进来的，回到 Blog 一节。
@@ -574,6 +593,12 @@ function setupHomeLinks() {
     link.addEventListener('click', (event) => {
       // 按着 Cmd、Ctrl、Shift、Option 点，或者用中键点，是想在新标签页、新窗口里打开：交给浏览器照 href 处理
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      // 双击：第二下的 click 事件 detail 是 2（连着点了几下），第一下已经在回主页了，这一下什么也不做，
+      // 也用 preventDefault() 拦住链接本来的跳转（2026-12-23 加）。用键盘按回车触发的 click，detail 是 0，不受影响
+      if (event.detail > 1) {
+        event.preventDefault();
+        return;
+      }
       // backToHome() 退回去了，就用 preventDefault() 取消链接本来的跳转；没退成就什么也不做，照 href 走
       if (backToHome()) event.preventDefault();
     });
@@ -601,8 +626,14 @@ function backToHome() {
     const current = navigation.currentEntry.index;
     for (let i = current - 1; i >= 0; i--) {
       if (isHomeUrl(entries[i].url)) {
-        // history.go(负数) 往回退几步，和连按几次浏览器的后退一样：直接退到那一条，中间的几页不会一页页地闪过
-        history.go(i - current);
+        // navigation.traverseTo(key) 直接走到历史记录里的那一条（key 是每条记录自己的编号），和连按几次浏览器的后退一样，
+        // 中间的几页不会一页页地闪过。2026-12-23 以前用 history.go(i - current)：它说的是“往回退几步”，双击时两下各退几步，
+        // 一下退过了主页（代码审查时发现）。traverseTo 说的是“去哪一条”，正在去那一条时再叫一次，浏览器只走一次。
+        // 它返回两个 Promise：committed（换好页）、finished（全部做完），被别的跳转打断时会变成失败，
+        // .catch(() => {}) 接住，免得控制台报“Uncaught (in promise)”
+        const traversal = navigation.traverseTo(entries[i].key);
+        traversal.committed.catch(() => {});
+        traversal.finished.catch(() => {});
         return true;
       }
     }
