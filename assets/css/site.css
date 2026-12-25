@@ -448,7 +448,7 @@ html:active-view-transition-type(forward, back)::view-transition-new(backdrop-pa
 @media print {
   .topbar, .back-to-top, .theme-toggle, .backdrop, .backdrop-panel { display: none !important; }
   .side { position: static; height: auto; overflow: visible; align-self: start; border-image: none; }
-  .eyebrow, .note-group h3, .prose :is(h2, h3, h4) { break-after: avoid; }
+  .eyebrow, .note-group :is(h2, h3), .prose :is(h2, h3, h4) { break-after: avoid; }
   .card, .timeline-item, .prose figure, .prose > :is(table, .katex-display), .motto { break-inside: avoid; }
   .prose > :has(+ :is(table, .katex-display)) { break-after: avoid; }
   .prose pre:not(:has(.line:nth-child(13))) { break-inside: avoid; }
