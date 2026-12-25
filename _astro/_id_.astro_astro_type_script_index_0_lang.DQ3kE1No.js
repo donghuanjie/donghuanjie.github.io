@@ -1,0 +1,1 @@
+import{a as e,t}from"./lab.CPXYSoVE.js";var n=t(`leetcode-note`,e=>n.setLanguage(e));n.setLanguage(e());

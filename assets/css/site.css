@@ -298,6 +298,7 @@ footer { margin-top: auto; padding: 88px 0 32px; color: var(--faint); font-size:
   }
 }
 .prose:lang(zh) em { font-style: normal; -webkit-text-emphasis: filled dot; text-emphasis: filled dot; -webkit-text-emphasis-position: under right; text-emphasis-position: under right; }
+.prose:lang(zh) em:lang(en) { font-style: italic; -webkit-text-emphasis: none; text-emphasis: none; }
 .prose :is(ul, ol) { padding-left: 1.5em; }
 .prose li + li, .prose li > :is(ul, ol) { margin-top: .35em; }
 .prose blockquote { padding-left: 1em; border-left: 3px solid var(--line); color: var(--muted); }
